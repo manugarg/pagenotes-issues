@@ -1,6 +1,34 @@
+const fs = require('fs');
 const autoprefixer = require('autoprefixer');
 const purgecss = require('@fullhuman/postcss-purgecss');
-const whitelister = require('purgecss-whitelister');
+const postcssScss = require('postcss-scss');
+const selectorParser = require('postcss-selector-parser');
+
+function whitelister(files) {
+  const names = new Set();
+  const parser = selectorParser((selectors) => {
+    selectors.walk((node) => {
+      if (node.type === 'class' || node.type === 'id' || node.type === 'tag') {
+        names.add(node.value);
+      } else if (node.type === 'attribute') {
+        names.add(node.attribute);
+      }
+    });
+  });
+
+  for (const file of files) {
+    const root = postcssScss.parse(fs.readFileSync(file, 'utf8'));
+    root.walkRules((rule) => {
+      try {
+        parser.processSync(rule.selector);
+      } catch {
+        // Ignore SCSS-interpolated selectors that aren't plain CSS selectors.
+      }
+    });
+  }
+
+  return [...names].sort();
+}
 
 module.exports = {
   plugins: [
